@@ -1,0 +1,119 @@
+#+title: Studio 15: VFS Layer
+#+author: Jonathan Rodriguez Gomez
+
+* Contributors
+1. Jonathan Rodriguez Gomez
+
+* Accessing VFS structures from task_struct
+#+begin_example
+[  248.576479] file_test: loading out-of-tree module taints kernel.
+[  248.577264] monitor module is being loaded
+[  248.577295] current->fs=0x8409bdde
+               current->files=0x3256b241
+               current->nsproxy->mnt_ns=0xa87495c7
+[  261.872269] kthread terminated
+[  261.872355] monitor module is being unloaded
+#+end_example
+
+* Accessing pwd and root names for kernel thread
+#+begin_example
+[ 1220.095141] monitor module is being loaded
+[ 1220.095169] current->fs=0x8409bdde
+               current->files=0x3256b241
+               current->nsproxy->mnt_ns=0xa87495c7
+[ 1220.095192] current->fs->pwd.dentry=0xd1f51100
+               current->fs->root.dentry=0xd1f51100
+[ 1220.095206] pwd/root string: /
+[ 1233.365669] kthread terminated
+[ 1233.365748] monitor module is being unloaded
+#+end_example
+
+The path names are the same because we have not called any functions that would change their values like set_fs_pwd().
+
+* Traversing subdir dentries of root
+Output of kernel module:
+#+begin_example
+[ 2820.537400] monitor module is being loaded
+[ 2820.537433] current->fs=0x8409bdde
+               current->files=0x3256b241
+               current->nsproxy->mnt_ns=0xa87495c7
+[ 2820.537452] current->fs->pwd.dentry=0xd1f51100
+               current->fs->root.dentry=0xd1f51100
+[ 2820.537469] pwd/root string: /
+[ 2820.537484] Traversing the child directory entries...
+[ 2820.537500] snap
+[ 2820.537517] opt
+[ 2820.537532] devices
+[ 2820.537548] devfs
+[ 2820.537563] .flatpak-info
+[ 2820.537578] lib64
+[ 2820.537594] efi
+[ 2820.537609] root
+[ 2820.537624] forcequotacheck
+[ 2820.537639] tmp
+[ 2820.537654] srv
+[ 2820.537669] home
+[ 2820.537684] boot
+[ 2820.537705] forcefsck
+[ 2820.537726] fastboot
+[ 2820.537741] sbin
+[ 2820.537764] bin
+[ 2820.537784] var
+[ 2820.537800] selinux
+[ 2820.537815] lib
+[ 2820.537830] run
+[ 2820.537845] sys
+[ 2820.537860] proc
+[ 2820.537875] etc
+[ 2820.537890] usr
+[ 2820.537905] dev
+[ 2823.835140] kthread terminated
+[ 2823.835280] monitor module is being unloaded
+#+end_example
+
+#+begin_example
+root@mikey:/home/sammy# ls -l /
+total 61
+lrwxrwxrwx   1 root root     7 Jan 27  2022 bin -> usr/bin
+drwxr-xr-x   3 root root  5120 Dec 31  1969 boot
+drwxr-xr-x  16 root root  3760 Mar 29 19:52 dev
+drwxr-xr-x 117 root root  4096 Mar 28 18:13 etc
+drwxr-xr-x   3 root root  4096 Jan 27  2022 home
+lrwxrwxrwx   1 root root     7 Jan 27  2022 lib -> usr/lib
+drwx------   2 root root 16384 Jan 27  2022 lost+found
+drwxr-xr-x   2 root root  4096 Jan 27  2022 media
+drwxr-xr-x   2 root root  4096 Jan 27  2022 mnt
+drwxr-xr-x   4 root root  4096 Jan 27  2022 opt
+dr-xr-xr-x 185 root root     0 Dec 31  1969 proc
+drwx------   5 root root  4096 Mar 29 00:45 root
+drwxr-xr-x  29 root root   840 Apr  6 22:06 run
+lrwxrwxrwx   1 root root     8 Jan 27  2022 sbin -> usr/sbin
+drwxr-xr-x   2 root root  4096 Jan 27  2022 srv
+dr-xr-xr-x  12 root root     0 Dec 31  1969 sys
+drwxrwxrwt   9 root root  4096 Apr  6 22:51 tmp
+drwxr-xr-x  11 root root  4096 Jan 27  2022 usr
+drwxr-xr-x  11 root root  4096 Jan 27  2022 var
+#+end_example
+
+Evidently, these lists don't match; we shouldn't expect them to match. The dentries inside the kernel are a cache for directory lookups not a representation of the files on disk; we can test this by looking for non-existing file 'ls /test' and will see it added to the list of dentries. In the other hand, the ls command goes through the VFS abstraction, i.e. it shows us a consistent view of the file system.
+
+* Narrowing down to only dentries with subdirs
+#+begin_example
+[ 4172.268196] monitor module is being loaded
+[ 4172.268228] current->fs=0x8409bdde
+               current->files=0x3256b241
+               current->nsproxy->mnt_ns=0xa87495c7
+[ 4172.268248] current->fs->pwd.dentry=0xd1f51100
+               current->fs->root.dentry=0xd1f51100
+[ 4172.268265] pwd/root string: /
+[ 4172.272992] Traversing the child directory entries...
+[ 4172.273012] opt
+[ 4172.273029] root
+[ 4172.273045] tmp
+[ 4172.273068] home
+[ 4172.273090] var
+[ 4172.273109] etc
+[ 4172.273129] usr
+#+end_example
+
+Even here we see that the entries are not quite the same because ls shows things like the '/proc' pseudo-file-system which is not cached on a dentry struct.

@@ -1,0 +1,1 @@
+cmd_/build/cse4202-studio15/modules/file_test.ko := arm-linux-gnueabihf-ld -r -EL --build-id=sha1  -T scripts/module.lds -o /build/cse4202-studio15/modules/file_test.ko /build/cse4202-studio15/modules/file_test.o /build/cse4202-studio15/modules/file_test.mod.o;  true
